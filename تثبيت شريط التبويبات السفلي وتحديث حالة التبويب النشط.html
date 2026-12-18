@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="مُعِدّ الاختبارات" />
+  <title>مُعِدّ - منشئ ومحرر اختبار الرياضيات - المنهج اليمني</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- JSZip لتوليد حزمة ZIP للاستضافة عند توفر الاتصال -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+
+  <!-- خطوط عربية احترافية (Cairo للواجهة و Amiri للرياضيات والطباعة) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #b45309;
+      --font-ui: 'Cairo', system-ui, -apple-system, sans-serif;
+      --font-exam: 'Amiri', 'Cairo', serif;
+      --exam-font-size: 16px;
+      --exam-margin-top: 12mm;
+      --exam-margin-bottom: 12mm;
+      --exam-margin-right: 12mm;
+      --exam-margin-left: 12mm;
+      --exam-border-width: 2px;
+      --exam-border-style: double;
+      --exam-border-color: #1e293b;
+      --question-gap: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      font-family: var(--font-ui);
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      width: 100%;
+    }
+
+    .math-rtl {
+      direction: rtl;
+      unicode-bidi: isolate;
+      font-family: var(--font-exam);
+      letter-spacing: 0.2px;
+    }
+
+    /* ورقة A4 الحقيقية */
+    .a4-sheet {
+      width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      margin: 0 auto 18px;
+      padding: var(--exam-margin-top) var(--exam-margin-left) var(--exam-margin-bottom) var(--exam-margin-right);
+      font-family: var(--font-exam);
+      font-size: var(--exam-font-size);
+      color: #000000;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .a4-inner-frame {
+      border: var(--exam-border-width) var(--exam-border-style) var(--exam-border-color);
+      padding: 6mm;
+      min-height: calc(297mm - var(--exam-margin-top) - var(--exam-margin-bottom));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-radius: 4px;
+    }
+
+    .preview-scroll-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 8px 4px 20px;
+    }
+
+    @media (max-width: 820px) {
+      .a4-sheet {
+        width: 100%;
+        min-height: auto;
+        padding: 10px;
+      }
+      .a4-inner-frame {
+        min-height: auto;
+        padding: 10px;
+      }
+    }
+
+    body.preview-mode .edit-only,
+    body.preview-mode .no-print {
+      display: none !important;
+    }
+    body.preview-mode .editable-inline {
+      border-bottom-color: transparent !important;
+      background-color: transparent !important;
+    }
+
+    /* شريط التبويبات السفلي الثابت للأقسام السبعة */
+    #bottomTabBar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.98);
+      border-top: 2px solid #0f766e;
+      box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.14);
+      padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+      overflow-x: auto;
+    }
+    .bottom-tab-btn {
+      flex: 1 0 auto;
+      min-width: 68px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #475569;
+      background: transparent;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .bottom-tab-btn.is-active {
+      background: #0f766e;
+      color: #ffffff;
+    }
+    .bottom-tab-btn span.tab-icon {
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 0; }
+      body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
+      .no-print, .edit-only, #bottomTabBar { display: none !important; }
+      .preview-scroll-wrapper { overflow: visible !important; padding: 0 !important; margin: 0 !important; }
+      .a4-sheet {
+        width: 210mm !important;
+        min-height: 297mm !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        break-after: page;
+        page-break-after: always;
+      }
+      .a4-sheet:last-child {
+        break-after: auto;
+        page-break-after: auto;
+      }
+      .question-item { break-inside: avoid; page-break-inside: avoid; }
+    }
+
+    .editable-inline {
+      border-bottom: 1px dashed transparent;
+      transition: background-color 0.2s, border-color 0.2s;
+      cursor: text;
+    }
+    .editable-inline:focus {
+      outline: none;
+      background-color: #f0fdfa;
+      border-bottom-color: #0f766e;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 pb-28">
+
+  <!-- إدخال خفي لرفع شعار المدرسة الحقيقي (ملفات أو كاميرا) -->
+  <input id="logoFileInput" type="file" accept="image/*" capture="environment" onchange="handleLogoUpload(event)" class="hidden" />
+
+  <!-- الشريط العلوي الثابت (رجوع، لوحة التحكم، معاينة، تثبيت PWA) -->
+  <header class="no-print sticky top-0 z-40 bg-teal-800 text-white shadow-lg">
+    <div class="max-w-6xl mx-auto px-2.5 sm:px-4 py-2 flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              <path d="M9 10h6M12 7v6"></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-xs sm:text-base font-extrabold leading-tight truncate">مُعِدّ - منشئ ومحرر اختبار الرياضيات</h1>
+            <p class="text-[10px] sm:text-[11px] text-teal-100 truncate">المنهج اليمني • مدارس الوحدة العربية الحديثة • منطقة معين التعليمية</p>
+          </div>
+        </div>
+
+        <button id="installPwaBtn" onclick="triggerInstallPWA()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] sm:text-xs font-extrabold px-2.5 py-1.5 rounded-lg shadow shrink-0 transition">
+          📲 تثبيت PWA
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div class="flex items-center gap-1.5">
+          <button onclick="goBack()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-1 rounded-lg flex items-center gap-1 shrink-0">
+            <span>↩️</span><span>رجوع</span>
+          </button>
+          <button onclick="switchMainTab('dashboard')" class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-1 rounded-lg flex items-center gap-1 shrink-0">
+            <span>🎛️</span><span>لوحة التحكم</span>
+          </button>
+          <button onclick="openPreviewMode()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1 rounded-lg flex items-center gap-1 shrink-0">
+            <span>👁️</span><span>معاينة</span>
+          </button>
+        </div>
+        <span id="autoSaveBadge" class="text-[10px] text-teal-100 bg-black/20 px-2 py-0.5 rounded-md shrink-0">💾 حفظ تلقائي مفعل</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- شريط الخروج من وضع المعاينة الكاملة -->
+  <div id="previewModeBar" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white px-4 py-2 rounded-full shadow-2xl flex items-center gap-3 text-xs font-bold">
+    <span>معاينة الطباعة A4</span>
+    <button onclick="printExam()" class="bg-emerald-600 hover:bg-emerald-700 px-3 py-1 rounded-full">🖨️ طباعة / PDF</button>
+    <button onclick="exitPreviewMode()" class="bg-rose-600 hover:bg-rose-700 px-3 py-1 rounded-full">✖ إنهاء المعاينة</button>
+  </div>
+
+  <!-- رسالة إشعار (Toast) -->
+  <div id="statusToast" class="no-print hidden fixed top-24 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-2xl border border-teal-400/40 max-w-[92vw] text-center"></div>
+
+  <!-- الحاوية الرئيسية -->
+  <main class="max-w-6xl mx-auto px-2 sm:px-4 pt-3 space-y-4">
+
+    <!-- ============================================================ -->
+    <!-- لوحة التحكم والأقسام السبعة                                  -->
+    <!-- ============================================================ -->
+    <section id="tab-dashboard" class="app-tab space-y-4">
+      <div class="bg-gradient-to-l from-teal-900 via-teal-800 to-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="inline-block text-[11px] bg-amber-400/20 text-amber-200 border border-amber-300/30 px-2.5 py-0.5 rounded-full font-bold mb-1.5">
+              مكتب التربية والتعليم بالأمانة • منطقة معين التعليمية
+            </span>
+            <h2 class="text-lg sm:text-xl font-extrabold">مدارس الوحدة العربية الحديثة — منشئ ومحرر اختبار الرياضيات</h2>
+            <p class="text-xs sm:text-sm text-teal-100 mt-1">
+              منظومة متكاملة وفق المنهج اليمني (RTL + أرقام مشرقية + A4 + Offline + AI).
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button onclick="switchMainTab('editor')" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl shadow">
+              📝 فتح المحرر A4
+            </button>
+            <button onclick="openHostingModal()" class="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-xs px-3.5 py-2.5 rounded-xl">
+              📦 حزمة المشروع والاستضافة
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- الأقسام السبعة الرئيسية -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <button onclick="switchMainTab('editor')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition">
+          <div class="text-2xl mb-1.5">📝</div>
+          <div class="font-extrabold text-sm text-teal-950">أولاً: منشئ ومحرر الاختبار اليدوي</div>
+          <p class="text-xs text-slate-500 mt-1">صفحات A4 متعددة تلقائية، ترويسة قابلة للتخصيص، لوحة رموز عربية، رفع PDF/Word/صور.</p>
+        </button>
+
+        <button onclick="switchMainTab('ai')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition">
+          <div class="text-2xl mb-1.5">🤖</div>
+          <div class="font-extrabold text-sm text-teal-950">ثانياً: التوليد بالذكاء الاصطناعي السحابي المجاني</div>
+          <p class="text-xs text-slate-500 mt-1">Pollinations AI بدون مفتاح API، اختيار النموذج، مرفقات/كاميرا، إدراج مباشر في الاختبار.</p>
+        </button>
+
+        <button onclick="switchMainTab('bank')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition">
+          <div class="text-2xl mb-1.5">📚</div>
+          <div class="font-extrabold text-sm text-teal-950">ثالثاً: بنك الأسئلة الشامل</div>
+          <p class="text-xs text-slate-500 mt-1">بحث فوري وتصنيف حسب الصف، الجزء، الوحدة، الدرس، النوع، ومستوى الصعوبة.</p>
+        </button>
+
+        <button onclick="switchMainTab('books')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition">
+          <div class="text-2xl mb-1.5">📖</div>
+          <div class="font-extrabold text-sm text-teal-950">رابعاً: كتب المنهج اليمني</div>
+          <p class="text-xs text-slate-500 mt-1">فهارس الجزئين الأول والثاني من السابع حتى الثالث الثانوي العلمي مع أزرار تنفيذ مباشرة.</p>
+        </button>
+
+        <button onclick="switchMainTab('worksheets')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition">
+          <div class="text-2xl mb-1.5">📄</div>
+          <div class="font-extrabold text-sm text-teal-950">خامساً: أوراق العمل والاختبارات القصيرة</div>
+          <p class="text-xs text-slate-500 mt-1">قوالب جاهزة لأوراق العمل والاختبارات القصيرة والأنشطة الصفية.</p>
+        </button>
+
+        <button onclick="switchMainTab('tools')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition">
+          <div class="text-2xl mb-1.5">🗂️</div>
+          <div class="font-extrabold text-sm text-teal-950">سادساً: تحضير الدروس والخطط وأدوات المعلم</div>
+          <p class="text-xs text-slate-500 mt-1">تحضير أفقي A4، خطط فصلية وعلاجية، استراتيجيات تدريس، ضبط الصف، سجل درجات.</p>
+        </button>
+
+        <button onclick="switchMainTab('files')" class="text-right bg-white hover:bg-teal-50/60 border border-slate-200 rounded-2xl p-4 shadow-sm transition sm:col-span-2 lg:col-span-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-2xl mb-1">📁</div>
+              <div class="font-extrabold text-sm text-teal-950">سابعاً: ملفاتي المحفوظة والمعاينة والطباعة</div>
+              <p class="text-xs text-slate-500 mt-0.5">حفظ تلقائي Offline، توليد ٢–٣ نماذج مختلفة، تصدير PDF و Word وصورة، ومشاركة، وحزمة الاستضافة.</p>
+            </div>
+            <span class="text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-3 py-1.5 rounded-xl shrink-0">فتح الملفات ←</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 1: منشئ ومحرر الاختبار اليدوي (A4 متعدد الصفحات)        -->
+    <!-- ============================================================ -->
+    <section id="tab-editor" class="app-tab hidden space-y-3">
+      <div class="no-print bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="toggleMathKeyboard()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-amber-300 shadow">🧮 لوحة الرموز</button>
+            <button onclick="toggleTeacherCopy()" id="teacherCopyBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">👁️ نسخة الطالب</button>
+            <button onclick="generateAlternativeForm()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 text-purple-900 border border-purple-200">🔀 نموذج بديل</button>
+            <button onclick="toggleSettingsPanel()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200">⚙️ الهوامش والإطار</button>
+            <label class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 cursor-pointer">
+              📤 رفع قالب/OCR
+              <input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onchange="handleTemplateImport(event)" class="hidden" />
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="saveCurrentExam(true)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-700 text-white">💾 حفظ</button>
+            <button onclick="exportToWord()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white">📄 Word</button>
+            <button onclick="printExam()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">🖨️ PDF / طباعة</button>
+          </div>
+        </div>
+
+        <!-- أزرار إضافة الأسئلة بضغطة واحدة -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">
+          <span class="text-[11px] font-bold text-slate-500 shrink-0">إضافة سؤال:</span>
+          <button onclick="addQuestion('tf')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">صح وخطأ + تعليل</button>
+          <button onclick="addQuestion('mcq')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">اختيار من متعدد</button>
+          <button onclick="addQuestion('fill')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">أكمل الفراغ</button>
+          <button onclick="addQuestion('essay')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">مقالي</button>
+          <button onclick="addQuestion('match')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">توصيل</button>
+          <button onclick="addQuestion('solve')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">حل معادلة</button>
+          <button onclick="addQuestion('prove')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">برهن</button>
+          <button onclick="addQuestion('value')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">أوجد قيمة</button>
+          <button onclick="addQuestion('compare')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">قارن</button>
+          <button onclick="addQuestion('table')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">جدول</button>
+          <button onclick="addQuestion('shape')" class="shrink-0 text-[11px] font-bold bg-slate-100 hover:bg-teal-50 px-2.5 py-1 rounded-lg border">شكل هندسي</button>
+        </div>
+
+        <!-- لوحة التحكم بالهوامش والخطوط والإطار -->
+        <div id="pageSettingsPanel" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100 text-xs">
+          <div>
+            <label class="block font-bold mb-1">الخط</label>
+            <select id="globalFontSelect" onchange="updateExamStyle()" class="w-full border rounded-lg p-1.5 bg-slate-50">
+              <option value="'Amiri', 'Cairo', serif">أميري (رياضيات)</option>
+              <option value="'Cairo', sans-serif">كايرو (حديث)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">حجم الخط</label>
+            <select id="globalFontSize" onchange="updateExamStyle()" class="w-full border rounded-lg p-1.5 bg-slate-50">
+              <option value="14px">١٤px</option>
+              <option value="16px" selected>١٦px</option>
+              <option value="18px">١٨px</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">الهوامش</label>
+            <select id="marginSelect" onchange="updateExamStyle()" class="w-full border rounded-lg p-1.5 bg-slate-50">
+              <option value="8mm">ضيقة (٨مم)</option>
+              <option value="12mm" selected>متوسطة (١٢مم)</option>
+              <option value="18mm">واسعة (١٨مم)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">إطار الصفحة</label>
+            <select id="borderStyleSelect" onchange="updateExamStyle()" class="w-full border rounded-lg p-1.5 bg-slate-50">
+              <option value="double" selected>مزدوج</option>
+              <option value="solid">متصل</option>
+              <option value="dashed">متقطع</option>
+              <option value="none">بدون إطار</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">حجم الشعار</label>
+            <input type="range" min="48" max="110" value="76" oninput="updateLogoSize(this.value)" class="w-full mt-1.5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- حاوية صفحات A4 المتعددة تلقائياً -->
+      <div id="pagesScrollWrapper" class="preview-scroll-wrapper">
+        <div id="pagesContainer"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 2: التوليد بالذكاء الاصطناعي السحابي المجاني           -->
+    <!-- ============================================================ -->
+    <section id="tab-ai" class="app-tab hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-extrabold text-teal-900">🤖 التوليد بالذكاء الاصطناعي السحابي المجاني</h2>
+            <p class="text-[11px] text-slate-500">Pollinations AI بدون مفتاح API وبدون تسجيل</p>
+          </div>
+          <span id="networkStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">🟢 متصل بالإنترنت</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">النموذج المجاني:</label>
+            <select id="aiModelSelect" class="w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl p-2">
+              <option value="openai">OpenAI (مجاني)</option>
+              <option value="mistral">Mistral (مجاني)</option>
+              <option value="llama">Llama (مجاني)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">نوع المحتوى:</label>
+            <select id="aiTaskSelect" class="w-full text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl p-2">
+              <option value="اختبار كامل">اختبار رياضيات كامل</option>
+              <option value="أسئلة متنوعة">أسئلة متنوعة</option>
+              <option value="ورقة عمل">ورقة عمل لدرس</option>
+              <option value="اختبار قصير">اختبار قصير</option>
+              <option value="تحضير درس أفقي">تحضير درس أفقي</option>
+              <option value="خطة علاجية">خطة علاجية</option>
+              <option value="إجابات نموذجية">إجابات نموذجية</option>
+            </select>
+          </div>
+        </div>
+
+        <textarea id="aiPromptInput" rows="3" placeholder="مثال: اكتب ٤ أسئلة رياضيات للصف التاسع عن جا٣٠° ، جتا٤٥° ، ظا٦٠° بالأرقام العربية المشرقية..." class="w-full border border-slate-300 rounded-xl p-2.5 text-sm"></textarea>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2.5 rounded-xl cursor-pointer">
+            📎 مرفق / كاميرا
+            <input type="file" accept="image/*,.pdf,.doc,.docx" capture="environment" onchange="handleAiAttachment(event)" class="hidden" />
+          </label>
+          <button onclick="generateWithAI()" id="aiGenerateBtn" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow">✨ توليد الآن مجاناً</button>
+          <button onclick="insertAIResultToExam()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow">➕ إدراج في الاختبار</button>
+          <button onclick="exportToWord()" class="bg-blue-600 text-white text-xs font-bold px-3 py-2.5 rounded-xl">📄 Word</button>
+          <button onclick="printExam()" class="bg-emerald-600 text-white text-xs font-bold px-3 py-2.5 rounded-xl">🖨️ PDF</button>
+        </div>
+        <div id="aiAttachmentPreview" class="text-xs text-teal-800 font-bold"></div>
+        <div id="aiResultOutput" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 min-h-[160px] text-sm leading-relaxed whitespace-pre-wrap math-rtl">ستظهر نتيجة التوليد السحابي هنا...</div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 3: بنك الأسئلة الشامل                                  -->
+    <!-- ============================================================ -->
+    <section id="tab-bank" class="app-tab hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-teal-900">📚 بنك الأسئلة الشامل (المنهج اليمني)</h2>
+          <span id="bankCountLabel" class="text-xs font-bold text-slate-500"></span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <input id="bankSearch" type="text" oninput="renderQuestionBank()" placeholder="🔍 بحث فوري..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+          <select id="bankGradeFilter" onchange="renderQuestionBank()" class="border border-slate-300 rounded-xl px-2 py-2 text-xs font-bold">
+            <option value="all">كل الصفوف</option>
+            <option value="السابع">السابع الأساسي</option>
+            <option value="الثامن">الثامن الأساسي</option>
+            <option value="التاسع">التاسع الأساسي</option>
+            <option value="الأول الثانوي">الأول الثانوي</option>
+            <option value="الثاني الثانوي">الثاني الثانوي العلمي</option>
+            <option value="الثالث الثانوي">الثالث الثانوي العلمي</option>
+          </select>
+          <select id="bankTypeFilter" onchange="renderQuestionBank()" class="border border-slate-300 rounded-xl px-2 py-2 text-xs font-bold">
+            <option value="all">كل الأنواع</option>
+            <option value="mcq">اختيار من متعدد</option>
+            <option value="solve">حل معادلة</option>
+            <option value="value">أوجد قيمة</option>
+            <option value="prove">برهن</option>
+          </select>
+          <select id="bankDiffFilter" onchange="renderQuestionBank()" class="border border-slate-300 rounded-xl px-2 py-2 text-xs font-bold">
+            <option value="all">كل المستويات</option>
+            <option value="سهل">سهل</option>
+            <option value="متوسط">متوسط</option>
+            <option value="صعب">صعب</option>
+          </select>
+        </div>
+        <div id="bankListContainer" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 4: كتب المنهج اليمني (الجزآن الأول والثاني)            -->
+    <!-- ============================================================ -->
+    <section id="tab-books" class="app-tab hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-extrabold text-teal-900">📖 فهارس كتب الرياضيات — المنهج اليمني</h2>
+            <p class="text-[11px] text-slate-500">الجزء الأول والجزء الثاني من الصف السابع الأساسي حتى الثالث الثانوي العلمي</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="bookGradeSelect" onchange="renderCurriculumBooks()" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50"></select>
+            <select id="bookPartSelect" onchange="renderCurriculumBooks()" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50">
+              <option value="all">الجزآن الأول والثاني</option>
+              <option value="الجزء الأول">الجزء الأول</option>
+              <option value="الجزء الثاني">الجزء الثاني</option>
+            </select>
+          </div>
+        </div>
+        <input id="bookSearchInput" type="text" oninput="renderCurriculumBooks()" placeholder="🔍 ابحث عن وحدة أو درس..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+        <div id="curriculumContainer" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 5: أوراق العمل والاختبارات القصيرة والأنشطة الصفية     -->
+    <!-- ============================================================ -->
+    <section id="tab-worksheets" class="app-tab hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <h2 class="text-base font-extrabold text-teal-900">📄 أوراق العمل والاختبارات القصيرة والأنشطة الصفية</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50">
+            <div class="font-extrabold text-sm text-teal-950 mb-1">اختبار قصير (١٠ درجات)</div>
+            <p class="text-xs text-slate-500 mb-3">نموذج جاهز للطباعة السريعة.</p>
+            <button onclick="applyTemplate('quiz')" class="w-full bg-teal-700 text-white text-xs font-bold py-2 rounded-xl">فتح في المحرر</button>
+          </div>
+          <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50">
+            <div class="font-extrabold text-sm text-teal-950 mb-1">ورقة عمل درسية</div>
+            <p class="text-xs text-slate-500 mb-3">تدريبات متنوعة + رسم هندسي.</p>
+            <button onclick="applyTemplate('worksheet')" class="w-full bg-indigo-600 text-white text-xs font-bold py-2 rounded-xl">فتح في المحرر</button>
+          </div>
+          <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50">
+            <div class="font-extrabold text-sm text-teal-950 mb-1">نشاط صفي تفاعلي</div>
+            <p class="text-xs text-slate-500 mb-3">مناسب للعمل التعاوني داخل الصف.</p>
+            <button onclick="applyTemplate('activity')" class="w-full bg-amber-600 text-white text-xs font-bold py-2 rounded-xl">فتح في المحرر</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 6: تحضير الدروس والخطط وأدوات المعلم                   -->
+    <!-- ============================================================ -->
+    <section id="tab-tools" class="app-tab hidden space-y-3">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="toggleToolPanel('prep')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-700 text-white">تحضير درس أفقي</button>
+          <button onclick="toggleToolPanel('remedial')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 text-amber-900">خطة علاجية</button>
+          <button onclick="toggleToolPanel('grades')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-800">سجل درجات</button>
+        </div>
+        <button onclick="printExam()" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">🖨️ طباعة A4</button>
+      </div>
+
+      <div id="toolPrepPanel" class="a4-sheet">
+        <div class="a4-inner-frame">
+          <div>
+            <h3 class="text-center font-extrabold text-lg border-b-2 border-slate-900 pb-2 mb-3">نموذج تحضير درس رياضيات (أفقي A4)</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold mb-3">
+              <div class="border p-2 rounded">المادة: رياضيات</div>
+              <div class="border p-2 rounded">الصف: ..........</div>
+              <div class="border p-2 rounded">الوحدة: ..........</div>
+              <div class="border p-2 rounded">الحصة: ..........</div>
+            </div>
+            <table class="w-full border-collapse border border-slate-800 text-xs">
+              <thead>
+                <tr class="bg-slate-100">
+                  <th class="border border-slate-800 p-2">الأهداف والمجال</th>
+                  <th class="border border-slate-800 p-2">دور المعلم قبل النشاط</th>
+                  <th class="border border-slate-800 p-2">دور المعلم أثناء النشاط</th>
+                  <th class="border border-slate-800 p-2">دور المعلم بعد النشاط</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="border border-slate-800 p-2 h-36 align-top" contenteditable="true">• أن يتعرف الطالب على المفهوم.<br/>• أن يطبق القاعدة بالأرقام العربية.</td>
+                  <td class="border border-slate-800 p-2 align-top" contenteditable="true">التمهيد ومراجعة المعرفة السابقة.</td>
+                  <td class="border border-slate-800 p-2 align-top" contenteditable="true">إدارة النقاش وتوجيه المجموعات.</td>
+                  <td class="border border-slate-800 p-2 align-top" contenteditable="true">التقويم الختامي والواجب المنزلي.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <footer class="border-t pt-2 text-xs font-bold flex justify-between">
+            <span>مدارس الوحدة العربية الحديثة</span>
+            <span class="editable-inline" contenteditable="true" oninput="saveTeacherLabel(this.textContent)">مدرس المادة: أ / عادل مجمل</span>
+          </footer>
+        </div>
+      </div>
+
+      <div id="toolRemedialPanel" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+        <h3 class="font-extrabold text-sm text-teal-900">خطة علاجية للطلاب الضعاف</h3>
+        <div class="border rounded-xl p-3 text-xs leading-relaxed" contenteditable="true">
+          ١. حصر المهارات الأساسية المفقودة (الكسور، الإشارات، النسب المثلثية).<br/>
+          ٢. تخصيص أوراق عمل مبسطة متدرجة الصعوبة.<br/>
+          ٣. متابعة أسبوعية وتقويم تكويني.
+        </div>
+      </div>
+
+      <div id="toolGradesPanel" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+        <h3 class="font-extrabold text-sm text-teal-900">سجل درجات بسيط</h3>
+        <table class="w-full border-collapse border border-slate-300 text-xs text-center">
+          <tr class="bg-slate-100 font-bold">
+            <th class="border p-2">م</th><th class="border p-2">اسم الطالب</th><th class="border p-2">شهري ١</th><th class="border p-2">شهري ٢</th><th class="border p-2">المجموع</th>
+          </tr>
+          <tr><td class="border p-2">١</td><td class="border p-2" contenteditable="true">طالب ١</td><td class="border p-2" contenteditable="true">١٨</td><td class="border p-2" contenteditable="true">١٩</td><td class="border p-2" contenteditable="true">٣٧</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- القسم 7: ملفاتي المحفوظة والمعاينة والطباعة                  -->
+    <!-- ============================================================ -->
+    <section id="tab-files" class="app-tab hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-teal-900">📁 ملفاتي المحفوظة والتصدير</h2>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="createNewExam()" class="bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">➕ اختبار جديد</button>
+            <button onclick="openHostingModal()" class="bg-amber-500 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-xl">📦 حزمة المشروع والاستضافة</button>
+            <button onclick="exportToWord()" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">📄 Word</button>
+            <button onclick="printExam()" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">🖨️ PDF</button>
+            <button onclick="shareExamText()" class="bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl">📤 مشاركة</button>
+          </div>
+        </div>
+        <div id="savedExamsList" class="space-y-2"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- شريط التبويبات السفلي الثابت للأقسام السبعة -->
+  <nav id="bottomTabBar" class="no-print no-scrollbar" aria-label="التنقل بين أقسام التطبيق">
+    <button type="button" data-tab="editor" onclick="switchMainTab('editor')" class="bottom-tab-btn">
+      <span class="tab-icon">📝</span>
+      <span>المحرر</span>
+    </button>
+    <button type="button" data-tab="ai" onclick="switchMainTab('ai')" class="bottom-tab-btn">
+      <span class="tab-icon">🤖</span>
+      <span>التوليد AI</span>
+    </button>
+    <button type="button" data-tab="bank" onclick="switchMainTab('bank')" class="bottom-tab-btn">
+      <span class="tab-icon">📚</span>
+      <span>بنك الأسئلة</span>
+    </button>
+    <button type="button" data-tab="books" onclick="switchMainTab('books')" class="bottom-tab-btn">
+      <span class="tab-icon">📖</span>
+      <span>الكتب</span>
+    </button>
+    <button type="button" data-tab="worksheets" onclick="switchMainTab('worksheets')" class="bottom-tab-btn">
+      <span class="tab-icon">📄</span>
+      <span>أوراق العمل</span>
+    </button>
+    <button type="button" data-tab="tools" onclick="switchMainTab('tools')" class="bottom-tab-btn">
+      <span class="tab-icon">🗂️</span>
+      <span>أدوات المعلم</span>
+    </button>
+    <button type="button" data-tab="files" onclick="switchMainTab('files')" class="bottom-tab-btn">
+      <span class="tab-icon">📁</span>
+      <span>ملفاتي</span>
+    </button>
+  </nav>
+
+  <!-- لوحة المفاتيح الرياضية العربية -->
+  <div id="mathKeyboardDrawer" class="no-print hidden fixed bottom-0 inset-x-0 z-50 bg-slate-900 text-white border-t-2 border-amber-400 shadow-2xl p-2.5">
+    <div class="max-w-5xl mx-auto space-y-2">
+      <div class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+        <div class="flex gap-1 text-[11px] font-bold">
+          <button onclick="switchMathTab('nums')" class="px-2.5 py-1 rounded bg-teal-700">أرقام وعمليات</button>
+          <button onclick="switchMathTab('trig')" class="px-2.5 py-1 rounded bg-slate-800">مثلثية وجذور</button>
+          <button onclick="switchMathTab('logic')" class="px-2.5 py-1 rounded bg-slate-800">منطق ومجموعات</button>
+          <button onclick="switchMathTab('geo')" class="px-2.5 py-1 rounded bg-slate-800">هندسة وحروف</button>
+          <button onclick="switchMathTab('calc')" class="px-2.5 py-1 rounded bg-slate-800">تفاضل وصيغ</button>
+        </div>
+        <button onclick="toggleMathKeyboard()" class="text-xs bg-rose-600 px-2.5 py-1 rounded font-bold">إغلاق ✖</button>
+      </div>
+      <div id="mathKeyboardKeys" class="grid grid-cols-6 sm:grid-cols-10 gap-1.5"></div>
+    </div>
+  </div>
+
+  <!-- نافذة تعديل السؤال -->
+  <div id="editQuestionModal" class="no-print hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl">
+      <h3 class="font-extrabold text-sm text-teal-900">✏️ تعديل السؤال</h3>
+      <textarea id="editQText" rows="3" class="w-full border rounded-xl p-2 text-sm math-rtl"></textarea>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div><label class="block font-bold mb-1">الدرجة</label><input id="editQScore" type="number" step="0.5" class="w-full border rounded-lg p-2" /></div>
+        <div><label class="block font-bold mb-1">أسطر إجابة</label><input id="editQSpace" type="number" min="0" max="12" class="w-full border rounded-lg p-2" /></div>
+      </div>
+      <div id="editQOptionsWrap" class="hidden">
+        <label class="block text-xs font-bold mb-1">الخيارات (سطر لكل خيار)</label>
+        <textarea id="editQOptions" rows="4" class="w-full border rounded-xl p-2 text-xs"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-bold mb-1">الإجابة النموذجية (تظهر في نسخة المعلم)</label>
+        <input id="editQAnswer" type="text" class="w-full border rounded-xl p-2 text-xs" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeEditModal()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-200">إلغاء</button>
+        <button onclick="saveEditedQuestion()" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-teal-700 text-white">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة حزمة المشروع والاستضافة الداخلية -->
+  <div id="hostingModal" class="no-print hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-extrabold text-sm text-teal-900">📦 حزمة المشروع والاستضافة المجانية</h3>
+        <button onclick="closeHostingModal()" class="text-xs bg-slate-200 px-2.5 py-1 rounded-lg font-bold">✖</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        حمّل ملفات المشروع الجاهزة (<b>index.html</b> و <b>manifest.json</b> و <b>sw.js</b>) لرفعها على <b>Netlify Drop</b> أو <b>GitHub Pages</b> أو <b>PWABuilder</b>.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="downloadZipBundle()" class="flex-1 bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold py-2.5 rounded-xl">🗜️ تحميل ZIP</button>
+        <button onclick="downloadSeparateFiles()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold py-2.5 rounded-xl">⬇️ تحميل الملفات الثلاثة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة إرشاد تثبيت PWA -->
+  <div id="pwaInstallModal" class="no-print hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-2xl text-xs">
+      <h3 class="font-extrabold text-sm text-teal-900">📲 تثبيت التطبيق على الشاشة الرئيسية</h3>
+      <ol class="list-decimal pr-4 space-y-1.5 text-slate-700">
+        <li>افتح رابط الموقع في متصفح <b>Chrome</b> على الهاتف.</li>
+        <li>اضغط على قائمة الخيارات <b>(⋮)</b> ثم اختر <b>«تثبيت التطبيق»</b> أو <b>«الإضافة إلى الشاشة الرئيسية»</b>.</li>
+        <li>أكّد التثبيت ليظهر التطبيق على الشاشة الرئيسية ويعمل Offline.</li>
+      </ol>
+      <div class="flex justify-end">
+        <button onclick="document.getElementById('pwaInstallModal').classList.add('hidden')" class="bg-teal-700 text-white font-bold px-4 py-1.5 rounded-xl">حسناً</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_LOGO_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="56" fill="#fefce8" stroke="#0f766e" stroke-width="4"/>
+        <path d="M60 22 L88 45 L78 86 L42 86 L32 45 Z" fill="#b45309" opacity="0.18" stroke="#0f766e" stroke-width="2.5"/>
+        <text x="60" y="66" font-size="22" font-weight="bold" text-anchor="middle" fill="#0f766e">اليمن</text>
+      </svg>
+    `);
+
+    const DEFAULT_TEACHER_LABEL = 'مدرس المادة: أ / عادل مجمل';
+
+    function getSavedTeacherLabel() {
+      try {
+        return localStorage.getItem('muidd_teacher_label') || DEFAULT_TEACHER_LABEL;
+      } catch (e) {
+        return DEFAULT_TEACHER_LABEL;
+      }
+    }
+
+    function saveTeacherLabel(val) {
+      const cleaned = (val || '').trim() || DEFAULT_TEACHER_LABEL;
+      try {
+        localStorage.setItem('muidd_teacher_label', cleaned);
+      } catch (e) {}
+    }
+
+    let examData = {
+      id: 'exam-default',
+      title: 'اختبار نهاية الفصل الدراسي الأول - رياضيات',
+      formLabel: 'نموذج ( أ )',
+      questions: [
+        { type: 'mcq', text: 'قيمة جا٣٠° تساوي:', score: 3, space: 0, options: ['١/٢', '√٣/٢', '١', '٠'], answer: '١/٢' },
+        { type: 'value', text: 'أوجد قيمة المقدار: جتا٤٥° + ظا٦٠° + ٣π', score: 4, space: 2, options: [], answer: '' },
+        { type: 'solve', text: 'حل المعادلة التالية: ٢س - ٦ = ٤', score: 4, space: 2, options: [], answer: 'س = ٥' },
+        { type: 'shape', text: 'في المثلث القائم أ ب ج أوجد طول الوتر:', score: 4, space: 2, options: [], answer: '' }
+      ]
+    };
+
+    const QUESTION_BANK = [
+      { grade: 'التاسع', type: 'mcq', diff: 'سهل', text: 'قيمة جا٣٠° تساوي:', score: 2, options: ['١/٢', '√٣/٢', '١', '٠'], answer: '١/٢' },
+      { grade: 'التاسع', type: 'value', diff: 'متوسط', text: 'أوجد قيمة: جا²٣٠° + جتا²٣٠°', score: 3, answer: '١' },
+      { grade: 'الثامن', type: 'solve', diff: 'سهل', text: 'حل المعادلة: ٣س + ٥ = ٢٠', score: 3, answer: 'س = ٥' },
+      { grade: 'الأول الثانوي', type: 'prove', diff: 'صعب', text: 'برهن أن مساحة المثلث = ١/٢ × القاعدة × الارتفاع', score: 5, answer: '' },
+      { grade: 'الثالث الثانوي', type: 'value', diff: 'متوسط', text: 'أوجد نهاية الدالة عندما س ← ٢ للدالة (س² - ٤) / (س - ٢)', score: 4, answer: '٤' }
+    ];
+
+    const YEMEN_CURRICULUM = [
+      {
+        grade: 'الصف السابع الأساسي',
+        bankKey: 'السابع',
+        parts: {
+          'الجزء الأول': [
+            { unit: 'الوحدة الأولى: المجموعات', lessons: ['مفهوم المجموعة وطرق تمثيلها', 'الانتماء والاحتواء', 'تقاطع واتحاد المجموعات'] },
+            { unit: 'الوحدة الثانية: الأعداد الصحيحة', lessons: ['الأعداد الصحيحة وتمثيلها', 'جمع وطرح الأعداد الصحيحة', 'ضرب وقسمة الأعداد الصحيحة'] }
+          ],
+          'الجزء الثاني': [
+            { unit: 'الوحدة الثالثة: الكسور والعمليات عليها', lessons: ['الكسور العادية والعشرية', 'النسبة والتناسب'] },
+            { unit: 'الوحدة الرابعة: الهندسة', lessons: ['المستقيمات والزوايا', 'المثلث وتصنيفه'] }
+          ]
+        }
+      },
+      {
+        grade: 'الصف الثامن الأساسي',
+        bankKey: 'الثامن',
+        parts: {
+          'الجزء الأول': [
+            { unit: 'الوحدة الأولى: الأعداد النسبية', lessons: ['مجموعة الأعداد النسبية', 'العمليات على الأعداد النسبية'] },
+            { unit: 'الوحدة الثانية: الحدوديات والمعادلات', lessons: ['الحدود والمقادير الجبرية', 'حل المعادلات الخطية'] }
+          ],
+          'الجزء الثاني': [
+            { unit: 'الوحدة الثالثة: التطابق والتشابه', lessons: ['تطابق المثلثات', 'تشابه المثلثات'] }
+          ]
+        }
+      },
+      {
+        grade: 'الصف التاسع الأساسي',
+        bankKey: 'التاسع',
+        parts: {
+          'الجزء الأول': [
+            { unit: 'الوحدة الأولى: الأعداد الحقيقية', lessons: ['الجذور التربيعية والتكعيبية', 'العمليات على الجذور'] },
+            { unit: 'الوحدة الثانية: التحليل والمعادلات التربيعية', lessons: ['تحليل المقادير الجبرية', 'القانون العام لحل المعادلة التربيعية'] }
+          ],
+          'الجزء الثاني': [
+            { unit: 'الوحدة الثالثة: حساب المثلثات', lessons: ['النسب المثلثية للزاوية الحادة (جا، جتا، ظا)', 'نسب الزوايا الخاصة ٣٠°، ٤٥°، ٦٠°'] }
+          ]
+        }
+      },
+      {
+        grade: 'الصف الأول الثانوي',
+        bankKey: 'الأول الثانوي',
+        parts: {
+          'الجزء الأول': [
+            { unit: 'الوحدة الأولى: المنطق الرياضي والمجموعات', lessons: ['العبارات المنطقية وأدوات الربط', 'الفترات والعمليات عليها'] }
+          ],
+          'الجزء الثاني': [
+            { unit: 'الوحدة الثانية: الدوال وحساب المثلثات', lessons: ['الدوال الحقيقية', 'المتطابقات المثلثية'] }
+          ]
+        }
+      },
+      {
+        grade: 'الصف الثاني الثانوي العلمي',
+        bankKey: 'الثاني الثانوي',
+        parts: {
+          'الجزء الأول': [
+            { unit: 'الوحدة الأولى: المتتاليات والمتسلسلات', lessons: ['المتتاليات الحسابية', 'المتتاليات الهندسية'] }
+          ],
+          'الجزء الثاني': [
+            { unit: 'الوحدة الثانية: المصفوفات والمحددات', lessons: ['العمليات على المصفوفات', 'محددات الدرجة الثانية والثالثة'] }
+          ]
+        }
+      },
+      {
+        grade: 'الصف الثالث الثانوي العلمي',
+        bankKey: 'الثالث الثانوي',
+        parts: {
+          'الجزء الأول': [
+            { unit: 'الوحدة الأولى: النهايات والاتصال', lessons: ['نهاية الدالة عند نقطة', 'اتصال الدوال'] }
+          ],
+          'الجزء الثاني': [
+            { unit: 'الوحدة الثانية: التفاضل والتكامل', lessons: ['قواعد الاشتقاق', 'التكامل المحدود وتطبيقاته'] }
+          ]
+        }
+      }
+    ];
+
+    const MATH_KEYS = {
+      nums: ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩','+','-','×','÷','=','≠','<','>','≤','≥'],
+      trig: ['جا','جتا','ظا','ظتا','قا','قتا','°','π','√','∛','²','³'],
+      logic: ['∧','∨','¬','⇒','⇔','∀','∃','∈','∉','⊂','⊃','⊆','⊇','∪','∩','∅'],
+      geo: ['△','□','○','∠','⊥','∥','≅','∼','سم','م','م²','م³','س','ص','ع','ل'],
+      calc: ['∫','∑','lim','→','∞','ت','|س|','س²','س³','لو']
+    };
+
+    let currentTab = 'dashboard';
+    let tabHistory = [];
+    let showTeacherAnswers = false;
+    let currentEditingIndex = -1;
+    let lastFocusedInput = null;
+    let aiAttachmentName = '';
+    let deferredPrompt = null;
+
+    function toArabicDigits(n) {
+      return String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    }
+    function syncBottomTabState() {
+      document.querySelectorAll('#bottomTabBar .bottom-tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === currentTab;
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-current', isActive ? 'page' : 'false');
+      });
+    }
+
+    function switchMainTab(tabId) {
+      if (tabId !== currentTab) tabHistory.push(currentTab);
+      currentTab = tabId;
+      document.querySelectorAll('.app-tab').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById('tab-' + tabId);
+      if (target) target.classList.remove('hidden');
+      syncBottomTabState();
+      if (tabId === 'editor') renderPages();
+      if (tabId === 'bank') renderQuestionBank();
+      if (tabId === 'books') renderCurriculumBooks();
+      if (tabId === 'files') renderSavedExams();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goBack() {
+      if (document.body.classList.contains('preview-mode')) {
+        exitPreviewMode();
+        return;
+      }
+      const prev = tabHistory.pop() || 'dashboard';
+      currentTab = prev;
+      document.querySelectorAll('.app-tab').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById('tab-' + prev);
+      if (target) target.classList.remove('hidden');
+      syncBottomTabState();
+      if (prev === 'editor') renderPages();
+    }
+
+    function openPreviewMode() {
+      if (currentTab !== 'editor') {
+        tabHistory.push(currentTab);
+        currentTab = 'editor';
+        document.querySelectorAll('.app-tab').forEach(el => el.classList.add('hidden'));
+        document.getElementById('tab-editor').classList.remove('hidden');
+      }
+      renderPages();
+      document.body.classList.add('preview-mode');
+      document.getElementById('previewModeBar').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function exitPreviewMode() {
+      document.body.classList.remove('preview-mode');
+      document.getElementById('previewModeBar').classList.add('hidden');
+    }
+
+    function printExam() {
+      window.print();
+    }
+
+    function renderPages() {
+      const container = document.getElementById('pagesContainer');
+      if (!container) return;
+      const logoSrc = getSavedLogo();
+      const perPage = 4;
+      const total = examData.questions.reduce((acc, q) => acc + Number(q.score || 0), 0);
+      const chunks = [];
+      for (let i = 0; i < examData.questions.length; i += perPage) {
+        chunks.push({ start: i, items: examData.questions.slice(i, i + perPage) });
+      }
+      if (chunks.length === 0) chunks.push({ start: 0, items: [] });
+
+      container.innerHTML = chunks.map((chunk, pIdx) => {
+        const isFirst = pIdx === 0;
+        const isLast = pIdx === chunks.length - 1;
+        const pageNumAr = toArabicDigits(pIdx + 1);
+        const totalPagesAr = toArabicDigits(chunks.length);
+
+        const headerHtml = isFirst ? `
+          <header class="border-b-2 border-slate-900 pb-2 mb-3">
+            <div class="grid grid-cols-3 items-start gap-2">
+              <div class="text-right text-xs sm:text-sm font-bold leading-snug">
+                <div class="editable-inline" contenteditable="true">الجمهورية اليمنية</div>
+                <div class="editable-inline" contenteditable="true">وزارة التربية والتعليم</div>
+                <div class="editable-inline" contenteditable="true">مكتب التربية والتعليم بالأمانة</div>
+                <div class="editable-inline text-teal-900" contenteditable="true">مدارس الوحدة العربية الحديثة</div>
+              </div>
+
+              <div class="flex flex-col items-center justify-center">
+                <img id="examLogoImg" src="${logoSrc}" onclick="document.getElementById('logoFileInput').click()" title="اضغط لإرفاق شعار المدرسة الحقيقي" alt="شعار المدرسة" class="w-[76px] h-[76px] object-contain rounded-full border border-slate-300 bg-white cursor-pointer hover:ring-2 hover:ring-teal-500 transition" />
+                <button type="button" onclick="resetDefaultLogo()" class="no-print edit-only text-[10px] text-slate-500 underline mt-1">استعادة الشعار</button>
+              </div>
+
+              <div class="text-left text-xs sm:text-sm font-bold leading-snug">
+                <div class="editable-inline" contenteditable="true">منطقة معين التعليمية</div>
+                <div class="editable-inline" contenteditable="true">المادة: رياضيات</div>
+                <div class="editable-inline" contenteditable="true">الدرجة الكلية: (${toArabicDigits(total)})</div>
+                <span class="inline-block mt-1 text-[11px] bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded font-extrabold">${examData.formLabel}</span>
+              </div>
+            </div>
+
+            <div class="text-center mt-2">
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-950 editable-inline inline-block" contenteditable="true" oninput="examData.title = this.textContent">${examData.title}</h2>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-2 pt-1.5 border-t border-slate-300 text-xs sm:text-sm font-bold">
+              <div class="flex flex-wrap items-center gap-4">
+                <span>اسم الطالب / <span class="editable-inline" contenteditable="true">.................................</span></span>
+                <span>الشعبة / <span class="editable-inline" contenteditable="true">..........</span></span>
+              </div>
+              <div class="text-xs text-slate-600">الزمن: ساعتان</div>
+            </div>
+          </header>
+        ` : `
+          <div class="flex items-center justify-between border-b border-slate-400 pb-1.5 mb-3 text-xs font-bold text-slate-700">
+            <span>${examData.title}</span>
+            <span>تابع الأسئلة — صفحة ${pageNumAr} من ${totalPagesAr}</span>
+          </div>
+        `;
+
+        const questionsHtml = chunk.items.map((q, localIdx) => {
+          const idx = chunk.start + localIdx;
+          let extra = '';
+          if (q.type === 'mcq' && q.options?.length) {
+            const letters = ['أ', 'ب', 'ج', 'د'];
+            extra += `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 pr-4 text-sm font-semibold">` +
+              q.options.map((o, oi) => `<div>(${letters[oi] || oi + 1}) ${o}</div>`).join('') + `</div>`;
+          } else if (q.type === 'table') {
+            extra += `<table class="w-full border-collapse border border-slate-700 text-center text-sm mt-2"><tr class="bg-slate-100 font-bold"><td class="border border-slate-700 p-1">الزاوية</td><td class="border border-slate-700 p-1">٣٠°</td><td class="border border-slate-700 p-1">٤٥°</td><td class="border border-slate-700 p-1">٦٠°</td></tr><tr><td class="border border-slate-700 p-1 font-bold">جا</td><td class="border border-slate-700 p-2">&nbsp;</td><td class="border border-slate-700 p-2">&nbsp;</td><td class="border border-slate-700 p-2">&nbsp;</td></tr></table>`;
+          } else if (q.type === 'shape') {
+            extra += `<div class="flex justify-center mt-2"><svg width="150" height="90" viewBox="0 0 150 90"><polygon points="20,80 130,80 20,15" fill="none" stroke="#000" stroke-width="2"/><rect x="20" y="68" width="12" height="12" fill="none" stroke="#000" stroke-width="1.5"/><text x="12" y="14" font-size="13">أ</text><text x="8" y="84" font-size="13">ب</text><text x="134" y="84" font-size="13">ج</text></svg></div>`;
+          } else if (q.type === 'match') {
+            extra += `<div class="grid grid-cols-2 gap-4 mt-2 pr-4 text-sm"><div class="border border-slate-400 rounded p-2"><strong>العمود (أ):</strong><br/>١) جا٣٠°<br/>٢) ظا٤٥°</div><div class="border border-slate-400 rounded p-2"><strong>العمود (ب):</strong><br/>( ... ) ١<br/>( ... ) ١/٢</div></div>`;
+          }
+          if (q.space > 0) {
+            extra += `<div class="mt-2 space-y-4 pr-4">` + Array(q.space).fill(`<div class="border-b border-dotted border-slate-400 h-4"></div>`).join('') + `</div>`;
+          }
+          if (showTeacherAnswers && q.answer) {
+            extra += `<div class="mt-2 mr-4 p-2 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs sm:text-sm font-bold">✅ الإجابة النموذجية: ${q.answer}</div>`;
+          }
+
+          return `
+            <div class="question-item border-b border-slate-200 pb-3 mb-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold leading-relaxed flex-1">
+                  <span class="inline-block ml-1">س${toArabicDigits(idx + 1)}:</span>
+                  <span>${q.text}</span>
+                </div>
+                <div class="shrink-0 font-bold text-xs sm:text-sm border border-slate-700 rounded px-2 py-0.5 bg-slate-50">(${toArabicDigits(q.score)} درجات)</div>
+              </div>
+              ${extra}
+              <div class="no-print edit-only flex flex-wrap items-center gap-1 mt-2">
+                <button onclick="openEditModal(${idx})" class="text-[11px] bg-teal-50 text-teal-900 border border-teal-200 px-2 py-0.5 rounded font-bold">✏️ تعديل</button>
+                <button onclick="moveQuestion(${idx}, -1)" class="text-[11px] bg-slate-100 text-slate-700 border px-2 py-0.5 rounded">⬆️</button>
+                <button onclick="moveQuestion(${idx}, 1)" class="text-[11px] bg-slate-100 text-slate-700 border px-2 py-0.5 rounded">⬇️</button>
+                <button onclick="duplicateQuestion(${idx})" class="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">📋 تكرار</button>
+                <button onclick="deleteQuestion(${idx})" class="text-[11px] bg-rose-50 text-rose-800 border border-rose-200 px-2 py-0.5 rounded">🗑️ حذف</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const footerHtml = `
+          <footer class="border-t-2 border-slate-900 pt-2 mt-4 text-xs sm:text-sm font-bold">
+            <div class="grid grid-cols-3 items-end gap-2">
+              <div class="text-right text-[11px] text-slate-600">صفحة ${pageNumAr} من ${totalPagesAr}</div>
+              <div class="text-center">
+                ${isLast ? `<div class="editable-inline" contenteditable="true">انتهت الأسئلة تمنياتي لكم بالتوفيق والنجاح</div>` : ''}
+              </div>
+              <div class="text-left leading-tight">
+                ${isLast ? `
+                  <div class="editable-inline text-teal-950" contenteditable="true" title="اضغط لتعديل اسم مدرس المادة" oninput="saveTeacherLabel(this.textContent)" onblur="saveTeacherLabel(this.textContent)">${getSavedTeacherLabel()}</div>
+                ` : ''}
+              </div>
+            </div>
+          </footer>
+        `;
+
+        return `<article class="a4-sheet"><div class="a4-inner-frame"><div>${headerHtml}${questionsHtml}</div>${footerHtml}</div></article>`;
+      }).join('');
+    }
+
+    function addQuestion(type) {
+      const map = {
+        tf: { text: 'ضع علامة (✓) أو (✗) مع التعليل: ...............', score: 2, space: 1, options: [], answer: '' },
+        mcq: { text: 'اختر الإجابة الصحيحة مما يأتي: ...............', score: 2, space: 0, options: ['الخيار أ', 'الخيار ب', 'الخيار ج', 'الخيار د'], answer: '' },
+        fill: { text: 'أكمل الفراغ بما يناسبه: ...............', score: 2, space: 0, options: [], answer: '' },
+        essay: { text: 'أجب عما يأتي مع توضيح خطوات الحل:', score: 5, space: 3, options: [], answer: '' },
+        match: { text: 'صل بين العمود (أ) وما يناسبه من العمود (ب):', score: 4, space: 0, options: [], answer: '' },
+        solve: { text: 'حل المعادلة التالية: ٢س + ٤ = ١٢', score: 4, space: 2, options: [], answer: 'س = ٤' },
+        prove: { text: 'برهن أن: ...............', score: 5, space: 3, options: [], answer: '' },
+        value: { text: 'أوجد قيمة المقدار: ...............', score: 3, space: 2, options: [], answer: '' },
+        compare: { text: 'قارن بوضع (&gt; أو &lt; أو =): ...............', score: 2, space: 0, options: [], answer: '' },
+        table: { text: 'أكمل الجدول التالي:', score: 4, space: 0, options: [], answer: '' },
+        shape: { text: 'من الشكل الهندسي المقابل أوجد المطلوب:', score: 4, space: 2, options: [], answer: '' }
+      };
+      examData.questions.push({ type, ...(map[type] || map.essay) });
+      renderPages();
+      saveCurrentExam(false);
+      showToast('تمت إضافة السؤال ✅');
+    }
+
+    function handleTemplateImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const baseName = file.name.replace(/\.[^.]+$/, '');
+      examData.questions.push({
+        type: 'essay',
+        text: `قالب مستورد (${baseName}) — نص قابل للتحرير: أجب عن الأسئلة المرفقة مع توضيح الخطوات.`,
+        score: 5,
+        space: 3,
+        options: [],
+        answer: ''
+      });
+      renderPages();
+      saveCurrentExam(false);
+      showToast(`تم استيراد "${file.name}" كعناصر قابلة للتحرير ✅`);
+    }
+
+    function applyTemplate(kind) {
+      if (kind === 'quiz') {
+        examData.title = 'اختبار قصير - رياضيات';
+        examData.questions = [
+          { type: 'mcq', text: 'قيمة جا٣٠° تساوي:', score: 3, space: 0, options: ['١/٢', '√٣/٢', '١', '٠'], answer: '١/٢' },
+          { type: 'solve', text: 'حل المعادلة: ٢س - ٦ = ٤', score: 7, space: 3, options: [], answer: 'س = ٥' }
+        ];
+      } else if (kind === 'worksheet') {
+        examData.title = 'ورقة عمل - رياضيات';
+        examData.questions = [
+          { type: 'fill', text: 'أكمل: مجموع زوايا المثلث يساوي .......°', score: 2, space: 0, options: [], answer: '١٨٠°' },
+          { type: 'value', text: 'أوجد قيمة: جتا٤٥° × ظا٦٠°', score: 4, space: 2, options: [], answer: '' },
+          { type: 'shape', text: 'في المثلث القائم أ ب ج أوجد طول الوتر:', score: 4, space: 2, options: [], answer: '' }
+        ];
+      } else {
+        examData.title = 'نشاط صفي تفاعلي';
+        examData.questions = [
+          { type: 'essay', text: 'نشاط جماعي: حل المعادلة التربيعية س² - ٧س + ١٢ = ٠', score: 5, space: 4, options: [], answer: 'س = ٣ أو س = ٤' }
+        ];
+      }
+      switchMainTab('editor');
+      showToast('تم تحميل القالب في المحرر ✅');
+    }
+
+    function openEditModal(idx) {
+      currentEditingIndex = idx;
+      const q = examData.questions[idx];
+      document.getElementById('editQText').value = q.text;
+      document.getElementById('editQScore').value = q.score;
+      document.getElementById('editQSpace').value = q.space || 0;
+      document.getElementById('editQAnswer').value = q.answer || '';
+      const optWrap = document.getElementById('editQOptionsWrap');
+      if (q.type === 'mcq') {
+        optWrap.classList.remove('hidden');
+        document.getElementById('editQOptions').value = (q.options || []).join('\n');
+      } else {
+        optWrap.classList.add('hidden');
+      }
+      document.getElementById('editQuestionModal').classList.remove('hidden');
+    }
+
+    function closeEditModal() { document.getElementById('editQuestionModal').classList.add('hidden'); }
+
+    function saveEditedQuestion() {
+      if (currentEditingIndex < 0) return;
+      const q = examData.questions[currentEditingIndex];
+      q.text = document.getElementById('editQText').value;
+      q.score = parseFloat(document.getElementById('editQScore').value) || 1;
+      q.space = parseInt(document.getElementById('editQSpace').value) || 0;
+      q.answer = document.getElementById('editQAnswer').value;
+      if (q.type === 'mcq') q.options = document.getElementById('editQOptions').value.split('\n').map(s => s.trim()).filter(Boolean);
+      closeEditModal();
+      renderPages();
+      saveCurrentExam(false);
+      showToast('تم تحديث السؤال ✅');
+    }
+
+    function moveQuestion(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= examData.questions.length) return;
+      [examData.questions[idx], examData.questions[target]] = [examData.questions[target], examData.questions[idx]];
+      renderPages(); saveCurrentExam(false);
+    }
+
+    function duplicateQuestion(idx) {
+      examData.questions.splice(idx + 1, 0, JSON.parse(JSON.stringify(examData.questions[idx])));
+      renderPages(); saveCurrentExam(false);
+    }
+
+    function deleteQuestion(idx) {
+      examData.questions.splice(idx, 1);
+      renderPages(); saveCurrentExam(false);
+    }
+
+    function toggleTeacherCopy() {
+      showTeacherAnswers = !showTeacherAnswers;
+      const btn = document.getElementById('teacherCopyBtn');
+      btn.textContent = showTeacherAnswers ? '🎓 نسخة المعلم (بالإجابات)' : '👁️ نسخة الطالب';
+      btn.className = showTeacherAnswers
+        ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white border border-emerald-700'
+        : 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200';
+      renderPages();
+    }
+
+    function generateAlternativeForm() {
+      examData.questions.sort(() => Math.random() - 0.5);
+      examData.questions.forEach(q => { if (q.options?.length > 1) q.options.sort(() => Math.random() - 0.5); });
+      const forms = ['نموذج ( أ )', 'نموذج ( ب )', 'نموذج ( ج )'];
+      const curIdx = forms.indexOf(examData.formLabel);
+      examData.formLabel = forms[(curIdx + 1) % forms.length];
+      renderPages();
+      showToast(`تم توليد ${examData.formLabel} 🔀`);
+    }
+
+    function toggleSettingsPanel() { document.getElementById('pageSettingsPanel').classList.toggle('hidden'); }
+
+    function updateExamStyle() {
+      const r = document.documentElement.style;
+      r.setProperty('--font-exam', document.getElementById('globalFontSelect').value);
+      r.setProperty('--exam-font-size', document.getElementById('globalFontSize').value);
+      const m = document.getElementById('marginSelect').value;
+      r.setProperty('--exam-margin-top', m);
+      r.setProperty('--exam-margin-bottom', m);
+      r.setProperty('--exam-margin-right', m);
+      r.setProperty('--exam-margin-left', m);
+      const bs = document.getElementById('borderStyleSelect').value;
+      r.setProperty('--exam-border-style', bs);
+      r.setProperty('--exam-border-width', bs === 'none' ? '0px' : '2px');
+    }
+
+    function updateLogoSize(val) {
+      const img = document.getElementById('examLogoImg');
+      if (img) { img.style.width = val + 'px'; img.style.height = val + 'px'; }
+    }
+
+    function getSavedLogo() {
+      try { return localStorage.getItem('muidd_school_logo') || DEFAULT_LOGO_SVG; } catch (e) { return DEFAULT_LOGO_SVG; }
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try { localStorage.setItem('muidd_school_logo', e.target.result); } catch (err) {}
+        renderPages();
+        showToast('تم إرفاق وحفظ شعار المدرسة الحقيقي ✅');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetDefaultLogo() {
+      try { localStorage.removeItem('muidd_school_logo'); } catch (err) {}
+      renderPages();
+      showToast('تمت استعادة الشعار الافتراضي');
+    }
+
+    function toggleToolPanel(panel) {
+      document.getElementById('toolPrepPanel').classList.toggle('hidden', panel !== 'prep');
+      document.getElementById('toolRemedialPanel').classList.toggle('hidden', panel !== 'remedial');
+      document.getElementById('toolGradesPanel').classList.toggle('hidden', panel !== 'grades');
+    }
+
+    document.addEventListener('focusin', (e) => {
+      if (e.target.matches('textarea, input[type="text"], [contenteditable="true"]')) lastFocusedInput = e.target;
+    });
+
+    function toggleMathKeyboard() {
+      const drawer = document.getElementById('mathKeyboardDrawer');
+      drawer.classList.toggle('hidden');
+      if (!drawer.classList.contains('hidden')) switchMathTab('nums');
+    }
+
+    function switchMathTab(tab) {
+      const keys = MATH_KEYS[tab] || [];
+      document.getElementById('mathKeyboardKeys').innerHTML = keys.map(k =>
+        `<button type="button" onmousedown="event.preventDefault(); insertMathSymbol('${k}')" class="bg-slate-800 hover:bg-teal-600 text-white font-bold text-sm py-2 rounded-lg">${k}</button>`
+      ).join('');
+    }
+
+    function insertMathSymbol(symbol) {
+      if (!lastFocusedInput) { showToast('اضغط داخل السؤال أولاً لإدراج الرمز'); return; }
+      if (lastFocusedInput.isContentEditable) document.execCommand('insertText', false, symbol);
+      else {
+        const s = lastFocusedInput.selectionStart || 0, e = lastFocusedInput.selectionEnd || 0;
+        lastFocusedInput.value = lastFocusedInput.value.slice(0, s) + symbol + lastFocusedInput.value.slice(e);
+        lastFocusedInput.selectionStart = lastFocusedInput.selectionEnd = s + symbol.length;
+        lastFocusedInput.focus();
+      }
+    }
+
+    function renderQuestionBank() {
+      const search = (document.getElementById('bankSearch').value || '').trim();
+      const grade = document.getElementById('bankGradeFilter').value;
+      const type = document.getElementById('bankTypeFilter').value;
+      const diff = document.getElementById('bankDiffFilter').value;
+      const filtered = QUESTION_BANK.filter(item =>
+        (grade === 'all' || item.grade === grade) &&
+        (type === 'all' || item.type === type) &&
+        (diff === 'all' || item.diff === diff) &&
+        (!search || item.text.includes(search) || item.grade.includes(search))
+      );
+      document.getElementById('bankCountLabel').textContent = `النتائج: ${toArabicDigits(filtered.length)}`;
+      document.getElementById('bankListContainer').innerHTML = filtered.map(q => `
+        <div class="border border-slate-200 rounded-xl p-3 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="flex flex-wrap gap-1 mb-1">
+              <span class="text-[10px] font-bold bg-teal-100 text-teal-900 px-2 py-0.5 rounded-full">${q.grade}</span>
+              <span class="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">${q.diff}</span>
+            </div>
+            <p class="text-sm font-bold math-rtl">${q.text}</p>
+          </div>
+          <button onclick="insertFromBank(${QUESTION_BANK.indexOf(q)})" class="shrink-0 bg-teal-700 text-white text-xs font-bold px-3 py-2 rounded-xl">➕ إدراج</button>
+        </div>`).join('');
+    }
+
+    function insertFromBank(index) {
+      const q = QUESTION_BANK[index];
+      examData.questions.push({ type: q.type, text: q.text, score: q.score, space: 1, options: q.options ? [...q.options] : [], answer: q.answer || '' });
+      switchMainTab('editor');
+      showToast('تم إدراج السؤال في الاختبار ✅');
+    }
+
+    function quickBankGrade(grade) {
+      document.getElementById('bankGradeFilter').value = grade;
+      switchMainTab('bank');
+    }
+
+    function initBookGradeSelect() {
+      const sel = document.getElementById('bookGradeSelect');
+      if (!sel || sel.options.length > 0) return;
+      sel.innerHTML = YEMEN_CURRICULUM.map((g, i) => `<option value="${i}">${g.grade}</option>`).join('');
+    }
+
+    function renderCurriculumBooks() {
+      initBookGradeSelect();
+      const gIdx = parseInt(document.getElementById('bookGradeSelect').value || '0', 10);
+      const partFilter = document.getElementById('bookPartSelect').value;
+      const search = (document.getElementById('bookSearchInput').value || '').trim();
+      const gradeObj = YEMEN_CURRICULUM[gIdx] || YEMEN_CURRICULUM[0];
+      const container = document.getElementById('curriculumContainer');
+      let html = '';
+
+      Object.entries(gradeObj.parts).forEach(([partName, units]) => {
+        if (partFilter !== 'all' && partFilter !== partName) return;
+        html += `<div class="border border-teal-200 rounded-2xl overflow-hidden bg-slate-50">
+          <div class="bg-teal-800 text-white px-3.5 py-2 text-xs sm:text-sm font-extrabold flex items-center justify-between">
+            <span>${gradeObj.grade} - ${partName}</span>
+            <button onclick="quickBankGrade('${gradeObj.bankKey}')" class="text-[10px] bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded-lg">بنك أسئلة الصف</button>
+          </div>
+          <div class="p-3 space-y-2.5">`;
+
+        units.forEach(u => {
+          const matching = u.lessons.filter(l => !search || l.includes(search) || u.unit.includes(search));
+          if (!matching.length) return;
+          html += `<div class="bg-white border border-slate-200 rounded-xl p-3">
+            <h3 class="text-xs sm:text-sm font-extrabold text-teal-900 mb-2 border-b border-slate-100 pb-1.5">${u.unit}</h3>
+            <div class="space-y-2">`;
+          matching.forEach(lesson => {
+            const sg = gradeObj.grade.replace(/'/g, '');
+            const sl = lesson.replace(/'/g, '');
+            html += `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-100">
+              <span class="text-xs font-bold text-slate-800">• ${lesson}</span>
+              <div class="flex flex-wrap gap-1 shrink-0">
+                <button onclick="lessonAction('questions','${sg}','${sl}')" class="text-[10px] font-bold bg-teal-700 text-white px-2 py-1 rounded-lg">إنشاء أسئلة</button>
+                <button onclick="lessonAction('prep','${sg}','${sl}')" class="text-[10px] font-bold bg-purple-600 text-white px-2 py-1 rounded-lg">تحضير درس</button>
+                <button onclick="lessonAction('worksheet','${sg}','${sl}')" class="text-[10px] font-bold bg-sky-600 text-white px-2 py-1 rounded-lg">ورقة عمل</button>
+                <button onclick="lessonAction('ai','${sg}','${sl}')" class="text-[10px] font-bold bg-indigo-600 text-white px-2 py-1 rounded-lg">إرسال للذكاء الاصطناعي</button>
+              </div>
+            </div>`;
+          });
+          html += `</div></div>`;
+        });
+        html += `</div></div>`;
+      });
+      container.innerHTML = html || `<p class="text-xs text-slate-500 text-center py-6">لا توجد دروس مطابقة.</p>`;
+    }
+
+    function lessonAction(action, grade, lesson) {
+      if (action === 'questions') {
+        examData.questions.push({ type: 'essay', text: `أجب عن السؤال التالي في درس (${lesson} - ${grade}):`, score: 4, space: 2, options: [], answer: '' });
+        switchMainTab('editor');
+      } else if (action === 'prep') {
+        switchMainTab('tools'); toggleToolPanel('prep');
+      } else if (action === 'worksheet') {
+        examData.title = `ورقة عمل: ${lesson}`;
+        examData.questions = [
+          { type: 'fill', text: `أكمل المفهوم في درس (${lesson}): ..............`, score: 2, space: 0, options: [], answer: '' },
+          { type: 'solve', text: `حل التطبيق التالي على درس (${lesson}):`, score: 4, space: 2, options: [], answer: '' }
+        ];
+        switchMainTab('editor');
+      } else {
+        document.getElementById('aiPromptInput').value = `اكتب ٤ أسئلة رياضيات متنوعة مع الإجابات النموذجية لدرس "${lesson}" - ${grade} (المنهج اليمني) بالأرقام العربية المشرقية.`;
+        switchMainTab('ai');
+      }
+      showToast(`تم تجهيز الدرس: ${lesson}`);
+    }
+
+    function updateNetworkStatus() {
+      const badge = document.getElementById('networkStatusBadge');
+      if (!badge) return;
+      if (navigator.onLine) {
+        badge.textContent = '🟢 متصل بالإنترنت';
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+      } else {
+        badge.textContent = '🔴 غير متصل (Offline)';
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
+      }
+    }
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+
+    function handleAiAttachment(event) {
+      const f = event.target.files[0];
+      if (!f) return;
+      aiAttachmentName = f.name;
+      document.getElementById('aiAttachmentPreview').textContent = `📎 المرفق: ${f.name}`;
+    }
+
+    async function generateWithAI() {
+      if (!navigator.onLine) { showToast('التوليد السحابي يحتاج اتصالاً بالإنترنت'); return; }
+      const promptInput = document.getElementById('aiPromptInput').value.trim();
+      const task = document.getElementById('aiTaskSelect').value;
+      const model = document.getElementById('aiModelSelect').value;
+      const out = document.getElementById('aiResultOutput');
+      const btn = document.getElementById('aiGenerateBtn');
+      if (!promptInput && !aiAttachmentName) { showToast('اكتب الطلب أو أرفق ملفاً أولاً'); return; }
+      const fullPrompt = `أنت خبير رياضيات المنهج اليمني. نفذ بالعربية والأرقام المشرقية: ${task}. الطلب: ${promptInput} ${aiAttachmentName ? '(مرفق: ' + aiAttachmentName + ')' : ''}`;
+      btn.disabled = true; btn.textContent = '⏳ جاري التوليد...';
+      out.textContent = 'جاري الاتصال بالنموذج (' + model + ')...';
+      try {
+        const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(fullPrompt)}?model=${encodeURIComponent(model)}`);
+        if (!res.ok) throw new Error();
+        out.textContent = await res.text();
+        showToast('تم التوليد بنجاح ✨');
+      } catch (e) {
+        out.textContent = 'تعذر الاتصال حالياً. جرّب نموذجاً آخر.';
+      } finally {
+        btn.disabled = false; btn.textContent = '✨ توليد الآن مجاناً';
+      }
+    }
+
+    function insertAIResultToExam() {
+      const text = (document.getElementById('aiResultOutput').textContent || '').trim();
+      if (!text || text.startsWith('ستظهر نتيجة') || text.startsWith('تعذر')) { showToast('لا توجد نتيجة للإدراج'); return; }
+      examData.questions.push({ type: 'essay', text: text.replace(/\n/g, '<br/>'), score: 5, space: 2, options: [], answer: '' });
+      saveCurrentExam(false);
+      switchMainTab('editor');
+      showToast('تم الإدراج في المحرر ✅');
+    }
+
+    function exportToWord() {
+      renderPages();
+      const content = document.getElementById('pagesContainer').innerHTML;
+      const html = `<html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>body{font-family:'Amiri','Cairo',Arial,sans-serif;direction:rtl;}table{border-collapse:collapse;width:100%;}td,th{border:1px solid #000;padding:4px;}.no-print,.edit-only{display:none;}</style></head><body>${content}</body></html>`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
+      a.download = (examData.title || 'اختبار_رياضيات') + '.doc';
+      a.click();
+      showToast('تم تصدير Word 📄');
+    }
+
+    function shareExamText() {
+      const text = examData.title + '\n\n' + examData.questions.map((q, i) => `س${toArabicDigits(i + 1)}: ${q.text.replace(/<[^>]+>/g, '')}`).join('\n\n');
+      if (navigator.share) navigator.share({ title: examData.title, text }).catch(() => {});
+      else {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        showToast('تم نسخ النص للمشاركة 📋');
+      }
+    }
+
+    function getSavedExams() {
+      try { return JSON.parse(localStorage.getItem('muidd_yemen_exams') || '[]'); } catch (e) { return []; }
+    }
+
+    function saveCurrentExam(notify) {
+      const list = getSavedExams();
+      const idx = list.findIndex(e => e.id === examData.id);
+      examData.updatedAt = new Date().toLocaleString('ar-YE');
+      if (idx >= 0) list[idx] = examData; else list.unshift(examData);
+      try { localStorage.setItem('muidd_yemen_exams', JSON.stringify(list)); } catch (e) {}
+      if (notify) showToast('تم الحفظ في ملفاتي 💾');
+    }
+
+    function renderSavedExams() {
+      const list = getSavedExams();
+      const c = document.getElementById('savedExamsList');
+      if (!list.length) { c.innerHTML = `<p class="text-xs text-slate-500 text-center py-6 bg-slate-50 rounded-xl">لا توجد اختبارات محفوظة بعد.</p>`; return; }
+      c.innerHTML = list.map((e, i) => `
+        <div class="border border-slate-200 rounded-xl p-3 flex items-center justify-between bg-slate-50">
+          <div><div class="font-bold text-sm text-teal-950">${e.title}</div><div class="text-[11px] text-slate-500">${e.updatedAt || ''}</div></div>
+          <div class="flex gap-1.5">
+            <button onclick="loadSavedExam(${i})" class="bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">فتح</button>
+            <button onclick="deleteSavedExam(${i})" class="bg-rose-100 text-rose-800 text-xs font-bold px-2.5 py-1.5 rounded-lg">حذف</button>
+          </div>
+        </div>`).join('');
+    }
+
+    function loadSavedExam(i) { const list = getSavedExams(); if (list[i]) { examData = list[i]; switchMainTab('editor'); } }
+    function deleteSavedExam(i) { const list = getSavedExams(); list.splice(i, 1); localStorage.setItem('muidd_yemen_exams', JSON.stringify(list)); renderSavedExams(); }
+    function createNewExam() { examData = { id: 'exam-' + Date.now(), title: 'اختبار جديد', formLabel: 'نموذج ( أ )', questions: [] }; switchMainTab('editor'); }
+
+    function openHostingModal() { document.getElementById('hostingModal').classList.remove('hidden'); }
+    function closeHostingModal() { document.getElementById('hostingModal').classList.add('hidden'); }
+
+    function getHostingFiles() {
+      const manifestJson = JSON.stringify({
+        name: 'مُعِدّ - منشئ ومحرر اختبار الرياضيات - المنهج اليمني',
+        short_name: 'مُعِدّ',
+        lang: 'ar',
+        dir: 'rtl',
+        start_url: './index.html',
+        display: 'standalone',
+        background_color: '#f1f5f9',
+        theme_color: '#0f766e',
+        icons: [
+          { src: 'https://placehold.co/192x192/0f766e/fbbf24?text=م', sizes: '192x192', type: 'image/png' },
+          { src: 'https://placehold.co/512x512/0f766e/fbbf24?text=م', sizes: '512x512', type: 'image/png' }
+        ]
+      }, null, 2);
+
+      const swJs = `const CACHE_NAME = 'muidd-yemen-v1';\nself.addEventListener('install', e => { e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(['./', './index.html', './manifest.json']))); self.skipWaiting(); });\nself.addEventListener('fetch', e => { e.respondWith(caches.match(e.request).then(r => r || fetch(e.request))); });`;
+
+      return {
+        html: '<!DOCTYPE html>\n' + document.documentElement.outerHTML,
+        manifest: manifestJson,
+        sw: swJs
+      };
+    }
+
+    async function downloadZipBundle() {
+      const files = getHostingFiles();
+      if (typeof JSZip === 'undefined') {
+        downloadSeparateFiles();
+        return;
+      }
+      try {
+        const zip = new JSZip();
+        zip.file('index.html', files.html);
+        zip.file('manifest.json', files.manifest);
+        zip.file('sw.js', files.sw);
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'muidd-yemen-pwa.zip';
+        a.click();
+        showToast('تم تنزيل أرشيف ZIP الجاهز للاستضافة 🗜️');
+      } catch (e) {
+        downloadSeparateFiles();
+      }
+    }
+
+    function downloadSeparateFiles() {
+      const files = getHostingFiles();
+      const list = [
+        { name: 'index.html', type: 'text/html;charset=utf-8', content: files.html },
+        { name: 'manifest.json', type: 'application/json;charset=utf-8', content: files.manifest },
+        { name: 'sw.js', type: 'application/javascript;charset=utf-8', content: files.sw }
+      ];
+      list.forEach((f, idx) => {
+        setTimeout(() => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([f.content], { type: f.type }));
+          a.download = f.name;
+          a.click();
+        }, idx * 350);
+      });
+      showToast('جاري تنزيل index.html و manifest.json و sw.js ⬇️');
+    }
+
+    (function setupPWA() {
+      const icon192 = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230f766e'/%3E%3Ctext x='96' y='118' font-family='Arial' font-size='82' font-weight='bold' text-anchor='middle' fill='%23fbbf24'%3Eم%3C/text%3E%3C/svg%3E";
+      const icon512 = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230f766e'/%3E%3Ctext x='256' y='315' font-family='Arial' font-size='220' font-weight='bold' text-anchor='middle' fill='%23fbbf24'%3Eم%3C/text%3E%3C/svg%3E";
+      const manifest = { name: 'مُعِدّ - منشئ ومحرر اختبار الرياضيات', short_name: 'مُعِدّ', lang: 'ar', dir: 'rtl', start_url: location.href, display: 'standalone', background_color: '#f1f5f9', theme_color: '#0f766e', icons: [{ src: icon192, sizes: '192x192', type: 'image/svg+xml' }, { src: icon512, sizes: '512x512', type: 'image/svg+xml' }] };
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+      document.head.appendChild(link);
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        const sw = `self.addEventListener('install',e=>self.skipWaiting());self.addEventListener('fetch',e=>e.respondWith(fetch(e.request).catch(()=>caches.match(e.request))));`;
+        navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw], { type: 'application/javascript' }))).catch(() => {});
+      }
+    })();
+
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+    function triggerInstallPWA() {
+      if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => deferredPrompt = null); }
+      else document.getElementById('pwaInstallModal').classList.remove('hidden');
+    }
+
+    window.onload = function () {
+      syncBottomTabState();
+      renderPages();
+      renderQuestionBank();
+      renderCurriculumBooks();
+      updateNetworkStatus();
+      saveCurrentExam(false);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">منشئ اختبار الرياضيات</string>
+    <string name="app_subtitle">النسخة اليمنية • الصفوف ٧ - ١٢</string>
+    <string name="nav_editor">المحرر الحي</string>
+    <string name="nav_bank">بنك الأسئلة</string>
+    <string name="nav_ai">التوليد السحابي</string>
+    <string name="nav_prep">الأوراق والتحضير</string>
+    <string name="offline_ready">يعمل بدون إنترنت</string>
+    <string name="export_pdf">تصدير PDF</string>
+    <string name="export_word">تصدير Word</string>
+    <string name="print_document">طباعة مباشرة</string>
+    <string name="add_question">إضافة سؤال</string>
+    <string name="math_keyboard_toggle">لوحة الرياضيات</string>
+    <string name="answer_key_mode">نموذج الإجابة</string>
+    <string name="student_copy_mode">نسخة الطالب</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "منشئ اختبار الرياضيات",
+  "description": "منشئ اختبار الرياضيات - النسخة اليمنية: محرر A4 حي، لوحة مفاتيح رياضية عربية RTL، بنك أسئلة للصفوف 7-12، أوراق عمل، تحضير دروس، وتوليد سحابي ذكي مع تصدير PDF و Word وطباعة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
